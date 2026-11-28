@@ -4,10 +4,10 @@ from pydantic import BaseModel, field_validator
 
 class ItemNotFoundError(Exception): pass
 class ItemExistsError(Exception): pass
-class InvalidJSONFormatError(Exception): pass
+class InvalidFormatError(Exception): pass
 class EmptyIDError(ValueError): pass
 
-class JList(BaseModel):
+class SortedList(BaseModel):
     
     """generalized json list with automatic alphabetical ordering, 
     designed to be used with multiple instances."""
@@ -28,27 +28,35 @@ class JList(BaseModel):
 
         try: 
             with open(_filename, "r", encoding="utf-8") as f:
+                
                 j = json.load(f)
-                try:
-                    e = j[self.name]
-                    if(type(e) == list):                            #the entry associated with the item must be a list
-                        for o in e:
-                            try: o["id_str"]                            #entries in the list must be dictionaries with the key "id"
-                            except (KeyError, TypeError): raise InvalidJSONFormatError 
-                        self.content = j[self.name]
-                        return
-                    else:
-                        raise InvalidJSONFormatError
-                except KeyError:                                    #if the json file doesnt have an entry for this item, create it
-                    j[self.name] = []
-                    self.content = []
-                    return
-                except (InvalidJSONFormatError, TypeError) as e:
-                    e.add_note("the entry in the given file corresponding to this JList object was not a proper list.")
-                    raise
-        except (FileNotFoundError, json.JSONDecodeError) as e:      #if the file couldnt be found
+
+                try: self.fromDict(j)
+                except InvalidFormatError:
+                    raise InvalidFormatError("the dict in the given file corresponding to this object was not a properly formatted.")
+                    
+        except (FileNotFoundError, json.JSONDecodeError) as e:      # if the file couldnt be found
             e.add_note("json file not found, or is invalid.")
             raise
+
+    def fromDict(self, src: dict) -> None:
+        
+        """initialize from a formatted python dict."""
+
+        try:
+            n = src["name"]
+            e = src["content"]
+            if(type(n) == str and type(e) == list):                         # the entry associated with the item must be a list
+                for o in e:
+                    try: o["id_str"]                                        # entries in the list must be dictionaries with the key "id_str"
+                    except (TypeError, KeyError): raise InvalidFormatError 
+                self.name = n
+                self.content = e
+                return
+            else:
+                raise InvalidFormatError
+        except (InvalidFormatError, TypeError, KeyError):
+            raise InvalidFormatError("the given dict was not properly formatted.")
 
     def itemPos(self, id : str) -> int | None:
 
@@ -59,34 +67,34 @@ class JList(BaseModel):
         c_ind = 0
         l_ind = 0
 
-        #iteratively compare each character in input and the list item, return where the input is (or should be inserted)
+        # iteratively compare each character in input and the list item, return where the input is (or should be inserted)
         while True:
 
             if l_ind == len(self.content):
-                #this automatically breaks the execution if the list index is at the end of the list. 
-                break
+                break # this automatically breaks the execution if the list index is at the end of the list.
             elif c_ind >= len(self.content[l_ind]["id_str"]):
                 l_ind+=1
-                c_ind = 0                           #reset the character index to prevent leaks after size mismatch
+                c_ind = 0                           # reset the character index to prevent leaks after size mismatch
                 continue
             else:
                 c = (id)[c_ind]
                 ic = self.content[l_ind]["id_str"].lower()[c_ind]
 
             if c > ic:
-                l_ind+=1                            #no match, check the next item in the list
+                l_ind+=1                            # no match, check the next item in the list
             elif c == ic:
-                c_ind+=1                            #the characters match. we can move on to the next character
+                c_ind+=1                            # the characters match. we can move on to the next character
                 if c_ind == len((id)):
                     if c_ind == len(self.content[l_ind]["id_str"]):
-                        #if there are no more characters left to match, and the input and item strings are the same length; the input has been found.
-                        return l_ind                #return the current list index.
+
+                        # if there are no more characters left to match, and the input and item strings are the same length; the input has been found.
+                        return l_ind     # return the current list index.
                     break
             elif c < ic: 
-                #this item and the others after it come after the input alphabetically. if we reached here, the input is not in the list.
+                # this item and the others after it come after the input alphabetically. if we reached here, the input is not in the list.
                 break
                 
-        #report the failed index number for insertion operations
+        # report the failed index number for insertion operations
         raise ItemNotFoundError(f"the given item with the id '{id}' ({(id)}) was not found. itemPos() stopped checking at index {l_ind}.", l_ind)
 
             
@@ -96,10 +104,11 @@ class JList(BaseModel):
 
         try: 
             i = self.itemPos(item["id_str"])
-            #item's id string is already in the list. adding fails.
+            
+            # item's id string is already in the list. adding fails.
             raise ItemExistsError(f"the given item with id '{item["id_str"]}' conflicts with another item in this list at index {i}.", i)
         except ItemNotFoundError as e:
-            self.content.insert(e.args[1], item)          #item doesnt exist, insert in the list
+            self.content.insert(e.args[1], item)          # item doesnt exist, insert in the list
 
     def modifyItem(self, item : dict) -> None:
 
@@ -124,4 +133,4 @@ class JList(BaseModel):
             except json.decoder.JSONDecodeError as e:
                 j = {}
             j[self.name] = self.content
-            json.dump(j, f, ensure_ascii=False, indent=2)    #dump into the same file  
+            json.dump(j, f, ensure_ascii=False, indent=2)    # dump into the same file  
