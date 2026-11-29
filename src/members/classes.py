@@ -2,7 +2,7 @@ from pydantic import BaseModel, field_validator
 from enum import StrEnum
 import re
 
-from utils import misc
+from ..utils import misc
 
 class MemRank(StrEnum):
     MEMBER = "member"

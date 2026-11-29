@@ -1,11 +1,10 @@
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from classes import *
-from ..utils import sortedlist
+from .classes import EventBase, Event
+from ..utils import sortedlist, defs, misc
 from ..members import classes as mem
-import defs
-from main import root
+from ..main import root
 
 router = APIRouter(prefix="/events")
 
@@ -15,7 +14,7 @@ async def listEventsRequest():
     """returns an ordered list of all the events in the database. the member lists are omitted in the response body."""
 
     # replace the 'members' entries with placeholder strings showing the member count  
-    l = lambda d: d | {"members" : f"[...] ({len(d["members"])})"}
+    l = lambda d: d | {"members" : f"[...] ({len(d["members"]["content"])} members)"}
     r = [l(i) for i in root.content]
 
     return JSONResponse(content=r, headers=defs.headers)
@@ -74,6 +73,10 @@ async def modifyEventRequest(event: EventBase, id: str, request: Request):
     try:
         event_d = event.dumpWithID()
         event_d["members"] = root.content[int(root.itemPos(id) or 0)]["members"]
+
+        event_d["quota"] -= len(event_d["members"]["content"])
+        if event_d["quota"] < 0: raise ValueError
+        
         stat_code = 200 
 
         # if the title of an existing event is changed, the old id is removed
@@ -98,6 +101,8 @@ async def modifyEventRequest(event: EventBase, id: str, request: Request):
         raise HTTPException(status_code=409, detail=f"an event with id '{event_d["id_str"]}' already exists. renaming the event with id '{id}' failed.")
     except sortedlist.EmptyIDError:
         raise HTTPException(status_code=422, detail=f"invalid value for event.title: '{event.title}'. event titles can only contain letters, numbers and spaces.")
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"invalid value for event.quota: '{event.quota}'. the given quota was smaller than the number of registered members.")
 
 @router.delete("/{id}", name="event_remove")
 async def deleteEventRequest(id: str):

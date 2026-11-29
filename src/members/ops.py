@@ -1,11 +1,10 @@
 from fastapi import APIRouter, HTTPException, Request, Depends
 from fastapi.responses import JSONResponse
 
-from classes import *
-from ..utils import sortedlist
+from .classes import MemberBase
+from ..utils import sortedlist, defs
 from ..events import classes as ev
-import defs
-from main import root
+from ..main import root
 
 async def verify_event(event_id: str) -> int:
 
@@ -17,7 +16,7 @@ async def verify_event(event_id: str) -> int:
         raise HTTPException(status_code=404, detail=f"an event with the id '{event_id}' was not found.")
     return i
 
-router = APIRouter(prefix="events/{event_id}/members", dependencies=[Depends(verify_event)])
+router = APIRouter(prefix="/events/{event_id}/members", dependencies=[Depends(verify_event)])
 
 @router.get("", name="mem_list")
 async def listMembersRequest(request: Request, ei: int = Depends(verify_event)):
@@ -32,7 +31,7 @@ async def listMembersRequest(request: Request, ei: int = Depends(verify_event)):
     filter = dict(request.query_params)
     try:
         if len(filter) > 0:
-            l = lambda i: len({k: v for k, v in filter if i[k] == v}) == len(filter)
+            l = lambda i: len({k: v for k, v in filter.items() if i[k] == v}) == len(filter)
             r["members"] = [i for i in event.members.content if l(i)]
     except KeyError:
         raise HTTPException(status_code=400, detail=f"invalid filter keys were passed as query parameters.")
@@ -68,7 +67,7 @@ async def addMemberRequest(memb: MemberBase, request: Request, ei: int = Depends
         r = event.register(memb)
 
         # get the new content url to put in the Location header
-        loc = str(request.url_for("mem_get", id=r.id_str))
+        loc = str(request.url_for("mem_get", event_id=event.id_str, id=r.id_str))
         headers = defs.headers
         headers["Location"] = loc
         return JSONResponse(status_code=201, content=r.model_dump(), headers=headers)
@@ -91,7 +90,7 @@ async def modifyMemberRequest(id: str, memb: MemberBase, request: Request, ei: i
         r = event.modify(id, memb)
 
         # get the modified content url to put in the Location header
-        loc = str(request.url_for("mem_get", id=r.id_str))
+        loc = str(request.url_for("mem_get", event_id=event.id_str, id=r.id_str))
         headers = defs.headers
         headers["Location"] = loc
         

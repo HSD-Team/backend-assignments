@@ -66,26 +66,29 @@ class SortedList(BaseModel):
 
         c_ind = 0
         l_ind = 0
+        ids = id.strip()
 
         # iteratively compare each character in input and the list item, return where the input is (or should be inserted)
         while True:
+            
+            if l_ind < len(self.content): ts = self.content[l_ind]["id_str"].strip()
 
             if l_ind == len(self.content):
                 break # this automatically breaks the execution if the list index is at the end of the list.
-            elif c_ind >= len(self.content[l_ind]["id_str"]):
+            elif c_ind >= len(ts):
                 l_ind+=1
                 c_ind = 0                           # reset the character index to prevent leaks after size mismatch
                 continue
             else:
-                c = (id)[c_ind]
-                ic = self.content[l_ind]["id_str"].lower()[c_ind]
+                c = (ids)[c_ind]
+                ic = ts[c_ind]
 
             if c > ic:
                 l_ind+=1                            # no match, check the next item in the list
             elif c == ic:
                 c_ind+=1                            # the characters match. we can move on to the next character
-                if c_ind == len((id)):
-                    if c_ind == len(self.content[l_ind]["id_str"]):
+                if c_ind == len((ids)):
+                    if c_ind == len(ts):
 
                         # if there are no more characters left to match, and the input and item strings are the same length; the input has been found.
                         return l_ind     # return the current list index.
@@ -95,7 +98,7 @@ class SortedList(BaseModel):
                 break
                 
         # report the failed index number for insertion operations
-        raise ItemNotFoundError(f"the given item with the id '{id}' ({(id)}) was not found. itemPos() stopped checking at index {l_ind}.", l_ind)
+        raise ItemNotFoundError(f"the given item with the id '{ids}' ({(ids)}) was not found. itemPos() stopped checking at index {l_ind}.", l_ind)
 
             
     def addItem(self, item : dict) -> None:

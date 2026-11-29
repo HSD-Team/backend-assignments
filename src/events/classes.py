@@ -1,9 +1,10 @@
 from pydantic import BaseModel, Field, field_validator
 from datetime import datetime
+import re
 
 from ..utils import sortedlist, misc
 from ..members import classes as mem
-from main import root
+from ..main import root
 
 class CapacityFullError(Exception): pass
 class AlreadyRegisteredError(Exception): pass
@@ -16,20 +17,28 @@ class EventBase(BaseModel):
 
     title: str = Field(default="", min_length=3, title="Title")
     date: str
-    quota: int = Field(default=-1, gt=0, title="Quota")                 # negative value means infinite quota
+    quota: int = -1                # negative value means infinite quota
+
+    @field_validator("quota")
+    @classmethod
+    def quota_val(cls, v: int) -> int:
+        if cls != EventBase or v < 0: return v
+        elif v >= 1: return v
+        else: raise ValueError("quota for an event must be at least 1.")
 
     @field_validator("date")
     @classmethod
-    def date_val(cls, _date: str | None = None) -> str:
-        if _date == None : return datetime.now().isoformat()
-        return datetime.strptime(_date, "%d/%m/%Y, %H:%M").isoformat()
+    def date_val(cls, _date: str) -> str:
+        if _date == "" : return datetime.now().isoformat()
+        try: return datetime.strptime(_date, "%d/%m/%Y, %H:%M").isoformat()
+        except ValueError: return datetime.fromisoformat(_date).isoformat()
 
     def dumpWithID(self) -> dict:
 
         """dumps this model into a dict with a generated id."""
 
         r = self.model_dump()
-        r["id_str"] = misc.formatID(self.date + "_" + self.title)
+        r["id_str"] = re.sub(r"\W+", "_", self.date) + "_" + misc.formatID(self.title)
         return r
 
 class Event(EventBase):
